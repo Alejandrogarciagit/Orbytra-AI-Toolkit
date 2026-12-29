@@ -1,0 +1,84 @@
+{
+  "name": "Orbytra FAQ Assistant",
+  "active": false,
+  "nodes": [
+    {
+      "id": "76831350-3995-480e-babd-5817d75ac3d5",
+      "name": "Recibir mensaje",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orbytra-faq-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "b8c40bb0-8ab2-49eb-8dd9-da3303f4b825"
+    },
+    {
+      "id": "30eda1bc-7cae-4586-b304-bf74388c25fa",
+      "name": "Validar y responder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json.body;\nconst message = body?.message;\nconst session = body?.session_id;\nconst uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;\nlet error = null;\nif (typeof session !== 'string' || !uuid.test(session)) {\n  error = 'INVALID_SESSION';\n} else if (typeof message !== 'string' || !message.trim() || message.length > 1000) {\n  error = 'INVALID_MESSAGE';\n}\nif (error) {\n  const text = error === 'INVALID_SESSION'\n    ? 'Envía un session_id con formato UUID.'\n    : 'Envía un mensaje de 1 a 1000 caracteres con contenido.';\n  return [{json: {status: 400, response: {success: false, text, error_code: error}}}];\n}\n\nconst query = message.toLowerCase().normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();\nconst answers = new Map([\n  ['hola', '¡Hola! Soy Orbytra FAQ Assistant. Escribe «ayuda» para ver qué puedo hacer.'],\n  ['ayuda', 'Prueba «qué eres» o «cómo funcionas». Para terminar, escribe «adiós».'],\n  ['que eres', 'Soy Orbytra FAQ Assistant, un asistente de ejemplo para n8n.'],\n  ['como funcionas', 'Comparo tu mensaje con una lista de preguntas y respuestas. Cada mensaje se procesa por separado.'],\n  ['gracias', '¡De nada!'],\n  ['adios', '¡Hasta pronto!']\n]);\nconst closed = query === 'adios';\nconst response = {\n  success: true,\n  text: answers.get(query) ?? 'No conozco esa pregunta. Escribe «ayuda» para ver las opciones.',\n  intent: answers.has(query) ? 'INFO_GENERAL' : 'FUERA_DE_TEMA',\n  session_id: session,\n  conversation_status: closed ? 'closed' : 'active',\n  close_conversation: closed,\n  products: [], resources: [], missing_field: null, error_code: null\n};\nreturn [{json: {status: 200, response}}];\n"
+      }
+    },
+    {
+      "id": "f9f2afb2-c208-43fa-8994-b24cc582b866",
+      "name": "Enviar JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Recibir mensaje": {
+      "main": [
+        [
+          {
+            "node": "Validar y responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar y responder": {
+      "main": [
+        [
+          {
+            "node": "Enviar JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
